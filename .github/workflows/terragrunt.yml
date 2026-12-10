@@ -1,0 +1,98 @@
+name: terragrunt
+
+on:
+  pull_request:
+    paths: ["live/**", "modules/**", "root.hcl", ".github/workflows/**"]
+  push:
+    branches: [main]
+    paths: ["live/**", "modules/**", "root.hcl", ".github/workflows/**"]
+
+# Least privilege by default; jobs ask for more only where needed.
+permissions:
+  contents: read
+
+# Queue runs instead of colliding on state locks.
+concurrency:
+  group: terragrunt-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  # EXERCISE: pin to the current Terragrunt release and verify its SHA256 checksum.
+  TG_VERSION: "REPLACE_WITH_CURRENT_VERSION"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      # EXERCISE: pin every third-party action to a full commit SHA, not a tag.
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+          terraform_version: "~> 1.11"
+      - name: terraform fmt
+        run: terraform fmt -check -recursive modules
+      - name: Static security scan (Checkov)
+        run: |
+          pip install checkov
+          checkov -d modules --quiet
+
+  plan:
+    if: github.event_name == 'pull_request'
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write       # OIDC token request
+      contents: read
+      pull-requests: write
+    env:
+      TF_CLI_ARGS_plan: "-lock=false"   # plan role is read-only on state
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+          terraform_version: "~> 1.11"
+      - name: Install Terragrunt
+        run: |
+          curl -fsSL -o terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          # EXERCISE: download the checksum file and verify with sha256sum -c
+          chmod +x terragrunt && sudo mv terragrunt /usr/local/bin/
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PLAN_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Plan dev
+        working-directory: live/dev
+        run: terragrunt run --all --non-interactive plan
+
+  apply:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: dev          # protected environment: required reviewers + branch rule
+    permissions:
+      id-token: write
+      contents: read
+    strategy:
+      max-parallel: 1
+      matrix:
+        unit: [live/dev/vpc, live/dev/data-bucket]   # EKS stays plan-only (cost)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+          terraform_version: "~> 1.11"
+      - name: Install Terragrunt
+        run: |
+          curl -fsSL -o terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
+          chmod +x terragrunt && sudo mv terragrunt /usr/local/bin/
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.APPLY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Apply ${{ matrix.unit }}
+        working-directory: ${{ matrix.unit }}
+        run: terragrunt apply -auto-approve --non-interactive
