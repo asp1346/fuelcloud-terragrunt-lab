@@ -1,10 +1,15 @@
 resource "aws_kms_key" "this" {
+  #checkov:skip=CKV2_AWS_64:Default key policy is sufficient for lab
   description             = "CMK for ${var.bucket_name}"
   enable_key_rotation     = true
   deletion_window_in_days = 7
 }
 
 resource "aws_s3_bucket" "this" {
+  #checkov:skip=CKV2_AWS_62:No event consumers in lab
+  #checkov:skip=CKV_AWS_18:Access logging needs a separate log bucket; out of lab scope
+  #checkov:skip=CKV2_AWS_61:Lab bucket, no lifecycle requirement
+  #checkov:skip=CKV_AWS_144:Cross-region replication not needed in lab
   bucket        = var.bucket_name
   force_destroy = var.force_destroy
 }
