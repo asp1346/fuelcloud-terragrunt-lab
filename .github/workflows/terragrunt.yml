@@ -59,6 +59,10 @@ jobs:
           curl -fsSL -o terragrunt "https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}/terragrunt_linux_amd64"
           # EXERCISE: download the checksum file and verify with sha256sum -c
           chmod +x terragrunt && sudo mv terragrunt /usr/local/bin/
+      - name: Show OIDC claims
+        run: |
+          RESP=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
+          echo "$RESP" | jq -r .value | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{sub, aud, repository, event_name, ref}'
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.PLAN_ROLE_ARN }}
