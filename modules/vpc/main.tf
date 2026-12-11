@@ -1,9 +1,3 @@
-resource "aws_cloudwatch_log_group" "flow" {
-  #checkov:skip=CKV_AWS_158:Lab uses default log encryption; CMK in production
-  #checkov:skip=CKV_AWS_338:Short retention is intentional to control lab cost
-  ...
-}
-
 
 data "aws_availability_zones" "available" {
   #checkov:skip=CKV_AWS_394:Lab only; production would pin zone IDs
@@ -144,3 +138,11 @@ resource "aws_flow_log" "this" {
   log_destination      = aws_cloudwatch_log_group.flow.arn
   iam_role_arn         = aws_iam_role.flow.arn
 }
+
+resource "aws_cloudwatch_log_group" "flow" {
+  #checkov:skip=CKV_AWS_158:Lab uses default log encryption; CMK in production
+  #checkov:skip=CKV_AWS_338:Short retention is intentional to control lab cost
+  name              = "/vpc/${var.name}/flow-logs"
+  retention_in_days = var.flow_log_retention_days
+}
+
