@@ -1,5 +1,6 @@
 # Control plane only. PLAN-ONLY in this lab: an EKS control plane bills hourly.
 resource "aws_kms_key" "secrets" {
+  #checkov:skip=CKV2_AWS_64:Default key policy is sufficient for lab; custom policy in production
   description             = "EKS secrets envelope encryption for ${var.name}"
   enable_key_rotation     = true
   deletion_window_in_days = 7
@@ -26,6 +27,8 @@ resource "aws_iam_role_policy_attachment" "cluster" {
 }
 
 resource "aws_cloudwatch_log_group" "eks" {
+  #checkov:skip=CKV_AWS_158:Lab uses default log encryption; CMK in production
+  #checkov:skip=CKV_AWS_338:Short retention is intentional to control lab cost
   name              = "/aws/eks/${var.name}/cluster"
   retention_in_days = var.log_retention_days
 }

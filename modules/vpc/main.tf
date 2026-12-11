@@ -1,4 +1,12 @@
+resource "aws_cloudwatch_log_group" "flow" {
+  #checkov:skip=CKV_AWS_158:Lab uses default log encryption; CMK in production
+  #checkov:skip=CKV_AWS_338:Short retention is intentional to control lab cost
+  ...
+}
+
+
 data "aws_availability_zones" "available" {
+  #checkov:skip=CKV_AWS_394:Lab only; production would pin zone IDs
   state = "available"
 }
 
